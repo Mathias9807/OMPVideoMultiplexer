@@ -9,16 +9,14 @@
   import { useConfigStore } from './stores/config';
   const config = useConfigStore();
 
-  const streamSources = ref([]);
-  const streamsThatDied = ref([]);
+  import { useStreamStore } from './stores/stream';
+  const streamStore = useStreamStore();
 
   watch(() => config.background, (newBackground) => {
     document.body.className = newBackground;
   }, { immediate: true });
 
-  function closeStream(streamSource: string) {
-    streamSources.value = streamSources.value.filter(source => source !== streamSource);
-  }
+  streamStore.startPolling();
 
   const izuna = ref<boolean>(false);
   window.addEventListener('keypress', (ev) => {
@@ -45,18 +43,19 @@
 
   <div class="content">
     <VideoPlayer
-      v-for="streamSource in streamSources"
+      v-for="streamSource in streamStore.activeStreams"
       :key="streamSource"
       :source="streamSource"
       :muted="config.openMuted"
       :transport="config.tcpTransport ? 'tcp' : ''"
-      @close="() => closeStream(streamSource)"
-      @streamDied="() => streamsThatDied.push(streamSource)" />
+      @close="() => streamStore.closeStream(streamSource)"
+      @stopWatching="() => streamStore.closeStream(streamSource, true)"
+      @streamDied=""
+      />
 
     <StreamSelector
       :autoOpenNewStreams="config.autoplay"
-      v-model="streamSources"
-      v-model:streamsThatDied="streamsThatDied" />
+      />
 
     <iframe v-if="izuna" src="https://izuna.ninja/" style="width: 500px; height: 500px" ></iframe>
   </div>

@@ -3,73 +3,26 @@
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import PrivateStreamInput from './PrivateStreamInput.vue';
 
-  const POLL_DELAY = 5000;
+  import { useStreamStore } from '../stores/stream';
+  const streamStore = useStreamStore();
 
   const props = defineProps<{
-    autoOpenNewStreams: boolean,
   }>();
 
-  const modelValue = defineModel<string[]>({ required: true });
-  const streamsThatDied = defineModel<string[]>('streamsThatDied', { required: true });
-
-  const prevStreams = ref<string[]>([]);
-  const streams = ref<string[]>([]);
-
-  const { resume } = useIntervalFn(() => {
-    fetch(`https://${import.meta.env.VITE_OME_HOST}/streams`, {
-      signal: AbortSignal.timeout(POLL_DELAY),
-    }).then((res) => res.json())
-    .then((data) => {
-      streams.value = data.response as string[];
-      streamsUpdated();
-    });
-  }, POLL_DELAY, { immediateCallback: true });
-
+  const streams = computed(() => streamStore.streams);
+  const activeStreams = computed(() => streamStore.activeStreams);
   const unselectedStreams = ref([] as string[]);
 
-  function streamsUpdated() {
-
-    // Add new streams if autoOpenNewStreams is enabled
-    const newStreams = streams.value.filter((s) => !prevStreams.value.includes(s));
-    if (props.autoOpenNewStreams) {
-      modelValue.value.push(...newStreams);
-    } else {
-      // Re-open a stream that closed due to an error
-
-      // Collect streams that aren't playing but are streaming and were closed by an error
-      const resurrectStrms = streams.value.filter(s =>
-        !modelValue.value.includes(s) && streamsThatDied.value.includes(s));
-
-      modelValue.value.push(...resurrectStrms);
-    }
-
-    unselectedStreams.value = streams.value.filter((s) => !modelValue.value.includes(s));
-    prevStreams.value = streams.value;
-  }
-  watch(modelValue.value, streamsUpdated);
-
-  // When a stream dies, remove its tag from the selector and let it get re-added next sync
-  watch(streamsThatDied.value, (died, wereDead) => {
-    const newlyDead = died.filter(d => !wereDead.includes(d));
-    streams.value = streams.value.filter(s => newlyDead.includes(s));
-  });
-
-  watch(modelValue, () => {
-    unselectedStreams.value = streams.value.filter((s) => !modelValue.value.includes(s));
-  });
-
-  onMounted(() => {
-    resume();
-  });
+  watch(streams, () => {
+    unselectedStreams.value = streams.value.filter((s) => !activeStreams.value.includes(s));
+  }, { immediate: true });
 
   function addStream(stream: string) {
-    if (!modelValue.value.includes(stream)) {
-      modelValue.value.push(stream);
-    }
+    streamStore.startStream(stream);
   }
 
-  watch(() => [streams.value, modelValue.value], () => {
-    if (streams.value.length == 0 && modelValue.value.length == 0) {
+  watch(() => [streams.value], () => {
+    if (streams.value.length == 0 && activeStreams.value.length == 0) {
       // Animate the "no streams" message
       requestAnimationFrame(animateNoStrems);
     }
@@ -81,13 +34,13 @@
       (span as HTMLElement).style.transform = `translateY(${y}px)`;
     });
 
-    if (streams.value.length == 0 && modelValue.value.length == 0)
+    if (streams.value.length == 0 && activeStreams.value.length == 0)
       requestAnimationFrame(animateNoStrems);
   }
 
   const showActiveStreams = computed(() => unselectedStreams.value.length > 0);
   const showNoStrems = computed(() =>
-    streams.value.length == 0 && modelValue.value.length == 0
+    streams.value.length == 0 && activeStreams.value.length == 0
   );
 </script>
 
@@ -106,7 +59,7 @@
     <div v-if="showActiveStreams || showNoStrems" class="divisor"></div>
 
     <PrivateStreamInput
-      :ignore-streams="modelValue.map(s => s.replace('priv:', ''))"
+      :ignore-streams="activeStreams.map(s => s.replace('priv:', ''))"
       @add="addStream('priv:' + $event)" />
   </div>
 </template>
