@@ -94,13 +94,7 @@
 <style scoped>
 .container {
   position: relative;
-  width: 100%;
-  min-width: 20vw;
-  height: auto;
-
-  margin-top: -0.5rem;
-  margin-bottom: 2rem;
-
+  min-width: 0;
   border-radius: 8px;
   overflow: hidden;
 }
