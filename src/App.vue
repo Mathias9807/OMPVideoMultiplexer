@@ -4,13 +4,20 @@
   import Checkbox from './components/Checkbox.vue';
   import ShareScreenButton from './components/ShareScreenButton.vue'
 
-  import { ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { askShareScreen } from './utils/webrtc';
   import { useConfigStore } from './stores/config';
   const config = useConfigStore();
 
   import { useStreamStore } from './stores/stream';
   const streamStore = useStreamStore();
+
+  const gridColumns = computed(() =>
+    Math.max(1, Math.ceil(Math.sqrt(streamStore.activeStreams.length)))
+  );
+  const gridRows = computed(() =>
+    Math.max(1, Math.ceil(streamStore.activeStreams.length / gridColumns.value))
+  );
 
   watch(() => config.background, (newBackground) => {
     document.body.className = newBackground;
@@ -42,16 +49,20 @@
   </div>
 
   <div class="content">
-    <VideoPlayer
-      v-for="streamSource in streamStore.activeStreams"
-      :key="streamSource"
-      :source="streamSource"
-      :muted="config.openMuted"
-      :transport="config.tcpTransport ? 'tcp' : ''"
-      @close="() => streamStore.closeStream(streamSource)"
-      @stopWatching="() => streamStore.closeStream(streamSource, true)"
-      @streamDied=""
-      />
+    <div class="video-area">
+      <div class="video-grid" :style="{ '--cols': gridColumns, '--rows': gridRows }">
+        <VideoPlayer
+          v-for="streamSource in streamStore.activeStreams"
+          :key="streamSource"
+          :source="streamSource"
+          :muted="config.openMuted"
+          :transport="config.tcpTransport ? 'tcp' : ''"
+          @close="() => streamStore.closeStream(streamSource)"
+          @stopWatching="() => streamStore.closeStream(streamSource, true)"
+          @streamDied=""
+          />
+      </div>
+    </div>
 
     <StreamSelector
       :autoOpenNewStreams="config.autoplay"
@@ -69,6 +80,7 @@
   }
 
   #app {
+    box-sizing: border-box;
     width: 100vw;
     height: 100vh;
     padding: 2px;
@@ -97,4 +109,85 @@
     flex-wrap: nowrap;
     gap: 1rem;
   }
+
+  .video-area {
+    container-type: size;  /* for .video-grid to reference */
+
+    flex: auto;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .video-grid {
+    /* NOTE: --cols and --rows should be set dynamically from Vue depending on
+    the number of players */
+
+    --gap-size: 1em;
+    --aspect-ratio: calc(16 / 9);
+
+    gap: var(--gap-size);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    /*
+    Because the video players are a fixed aspect ratio, controlling their width
+    will indirectly control their height as well.
+
+    Here, we set the width of the grid to be either:
+
+      a) the widest possible without overflowing horizontally.
+      b) the widest possible without causing the video player sizes to grow in
+         height to the point of overflowing vertically.  Since the number of
+         rows are already determined, we know how much vertical space each
+         player should be allocated.
+
+    whichever is smaller, to ensure that we do not overflow on either axis.
+    */
+    --num-gaps-x: calc(var(--cols) - 1);
+    --num-gaps-y: calc(var(--rows) - 1);
+    --total-gap-width: calc(var(--num-gaps-x) * var(--gap-size));
+    --total-gap-height: calc(var(--num-gaps-y) * var(--gap-size));
+
+    /* For (a), trivially, the max width we can set without overflowing the
+    parent, is the size of the parent */
+    --width-overflow-threshold-x: 100cqw;
+
+    /* For (b), we work backwards from the parent height to first calculate the
+    max allowed player height, then use the aspect ratio to derive from that the
+    max player (and grid) width */
+    --width-overflow-threshold-y: calc(
+      (100cqh - var(--total-gap-height))  /* Combined height of players */
+      / var(--rows)  /* Height of a single player */
+      * var(--aspect-ratio)  /* Width of a single player */
+      * var(--cols)  /* Combined width of players */
+      + var(--total-gap-width)  /* Include the gaps to get the max grid width */
+    );
+
+    --grid-width: min(
+      var(--width-overflow-threshold-x),
+      var(--width-overflow-threshold-y)
+    );
+    width: var(--grid-width)
+  }
+
+  .video-grid > * {
+    /* It's tricky to use flexbox's normal scaling to get our video players to
+    be the right width, so disable it and set the width explicitly instead
+    based on the calculated grid size limits. */
+    flex: none;
+    width: calc(
+      (100% - var(--total-gap-width))  /* Combined width of players */
+      / var(--cols)
+    );
+  }
+
+  @property --gap-size {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
 </style>
