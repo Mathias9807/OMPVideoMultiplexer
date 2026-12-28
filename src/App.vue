@@ -4,20 +4,40 @@
   import Checkbox from './components/Checkbox.vue';
   import ShareScreenButton from './components/ShareScreenButton.vue'
 
-  import { computed, ref, watch } from 'vue';
+  import { computed, ref, watch, type ComputedRef } from 'vue';
   import { askShareScreen } from './utils/webrtc';
-  import { useConfigStore } from './stores/config';
+  import { useConfigStore, PlayerLayout } from './stores/config';
   const config = useConfigStore();
 
   import { useStreamStore } from './stores/stream';
   const streamStore = useStreamStore();
 
-  const gridColumns = computed(() =>
-    Math.max(1, Math.ceil(Math.sqrt(streamStore.activeStreams.length)))
-  );
-  const gridRows = computed(() =>
-    Math.max(1, Math.ceil(streamStore.activeStreams.length / gridColumns.value))
-  );
+  type GridShape = {
+    rows: number;
+    cols: number;
+  };
+  const gridShape: ComputedRef<GridShape> = computed(() => {
+    switch (config.playerLayout) {
+      case PlayerLayout.Grid:
+        const cols = Math.max(1, Math.ceil(Math.sqrt(streamStore.activeStreams.length)));
+        return {
+          rows: Math.max(1, Math.ceil(streamStore.activeStreams.length / cols)),
+          cols: cols,
+        };
+      case PlayerLayout.Column:
+        return {
+          rows: streamStore.activeStreams.length,
+          cols: 1,
+        };
+      case PlayerLayout.Row:
+        return {
+          rows: 1,
+          cols: streamStore.activeStreams.length,
+        };
+      default:
+        throw new Error('"impossible" (non-exhaustive switch)');
+    }
+  });
 
   watch(() => config.background, (newBackground) => {
     document.body.className = newBackground;
@@ -44,13 +64,18 @@
       <option value="babushka">Babushka</option>
       <option value="architect">Architect</option>
     </select>
+    <select v-model="config.playerLayout">
+      <option :value="PlayerLayout.Grid">Grid</option>
+      <option :value="PlayerLayout.Column">Column</option>
+      <option :value="PlayerLayout.Row">Row</option>
+    </select>
 
     <ShareScreenButton />
   </div>
 
   <div class="content">
     <div class="video-area">
-      <div class="video-grid" :style="{ '--cols': gridColumns, '--rows': gridRows }">
+      <div class="video-grid" :style="{ '--cols': gridShape.cols, '--rows': gridShape.rows }">
         <VideoPlayer
           v-for="streamSource in streamStore.activeStreams"
           :key="streamSource"
