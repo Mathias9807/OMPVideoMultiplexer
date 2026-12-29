@@ -94,9 +94,9 @@
 <style scoped>
 .container {
   position: relative;
-  min-width: 0;
   border-radius: 8px;
   overflow: hidden;
+  display: flex;
 }
 
 .container.closing {

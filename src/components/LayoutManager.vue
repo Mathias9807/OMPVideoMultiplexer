@@ -32,12 +32,21 @@
         };
     }
   });
+
+  const streamRows = computed(() => {
+    const rows = [];
+    for (let y = 0; y < gridShape.value.rows; y++) {
+      rows.push(props.sources.slice(y * gridShape.value.cols, (y + 1) * gridShape.value.cols));
+    }
+    return rows;
+  });
 </script>
 
 <template>
   <div class="video-area">
-    <div class="video-grid" :style="{ '--cols': gridShape.cols, '--rows': gridShape.rows }">
-      <template v-for="streamSource in sources">
+    <div v-for="row in streamRows" class="video-row" :style="{ '--cols': gridShape.cols, '--rows':
+                gridShape.rows }">
+      <template v-for="streamSource in row">
         <slot :source="streamSource" />
       </template>
     </div>
@@ -47,81 +56,41 @@
 <style scoped>
   .video-area {
     container-type: size;  /* for .video-grid to reference */
+    --gap-size: 1em;
+    --aspect-ratio: calc(16 / 9);
+    gap: var(--gap-size);
 
-    flex: auto;
     width: 100%;
+    flex: 1;
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
   }
 
-  .video-grid {
-    /* NOTE: --cols and --rows should be set dynamically from Vue depending on
-    the number of players */
-
-    --gap-size: 1em;
-    --aspect-ratio: calc(16 / 9);
-
-    gap: var(--gap-size);
+  .video-row {
+    flex: 0 1 auto;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    /*
-    Because the video players are a fixed aspect ratio, controlling their width
-    will indirectly control their height as well.
-
-    Here, we set the width of the grid to be either:
-
-      a) the widest possible without overflowing horizontally.
-      b) the widest possible without causing the video player sizes to grow in
-         height to the point of overflowing vertically.  Since the number of
-         rows are already determined, we know how much vertical space each
-         player should be allocated.
-
-    whichever is smaller, to ensure that we do not overflow on either axis.
-    */
-    --num-gaps-x: calc(var(--cols) - 1);
-    --num-gaps-y: calc(var(--rows) - 1);
-    --total-gap-width: calc(var(--num-gaps-x) * var(--gap-size));
-    --total-gap-height: calc(var(--num-gaps-y) * var(--gap-size));
-
-    /* For (a), trivially, the max width we can set without overflowing the
-    parent, is the size of the parent */
-    --width-overflow-threshold-x: 100cqw;
-
-    /* For (b), we work backwards from the parent height to first calculate the
-    max allowed player height, then use the aspect ratio to derive from that the
-    max player (and grid) width */
-    --width-overflow-threshold-y: calc(
-      (100cqh - var(--total-gap-height))  /* Combined height of players */
-      / var(--rows)  /* Height of a single player */
-      * var(--aspect-ratio)  /* Width of a single player */
-      * var(--cols)  /* Combined width of players */
-      + var(--total-gap-width)  /* Include the gaps to get the max grid width */
-    );
-
-    --grid-width: min(
-      var(--width-overflow-threshold-x),
-      var(--width-overflow-threshold-y)
-    );
-    width: var(--grid-width)
+    gap: var(--gap-size);
+    justify-content: space-around;
+    align-items: center;
+    width: 100%;
   }
 
-  .video-grid > * {
-    /* It's tricky to use flexbox's normal scaling to get our video players to
-    be the right width, so disable it and set the width explicitly instead
-    based on the calculated grid size limits. */
-    flex: none;
-    width: calc(
-      (100% - var(--total-gap-width))  /* Combined width of players */
-      / var(--cols)
+  .video-row > * {
+    flex: 0 1 calc(
+      (100% - (var(--cols) - 1) * var(--gap-size)) / var(--cols)
+    );
+    min-width: 0;
+    max-width: calc(
+      (100cqh - (var(--rows) - 1) * var(--gap-size))
+      / var(--rows) * var(--aspect-ratio)
     );
   }
 
   @property --gap-size {
     syntax: "<length>";
-    inherits: false;
+    inherits: true;
     initial-value: 0px;
   }
 
