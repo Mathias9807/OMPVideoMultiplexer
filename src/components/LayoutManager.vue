@@ -60,7 +60,7 @@
     the number of players */
 
     --gap-size: 1em;
-    --aspect-ratio: calc(12 / 9);
+    --aspect-ratio: calc(16 / 9);
 
     gap: var(--gap-size);
     display: flex;
