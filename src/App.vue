@@ -74,7 +74,7 @@
   </div>
 
   <div class="content">
-    <div class="video-area">
+    <div v-if="streamStore.activeStreams.length > 0" class="video-area">
       <div class="video-grid" :style="{ '--cols': gridShape.cols, '--rows': gridShape.rows }">
         <VideoPlayer
           v-for="streamSource in streamStore.activeStreams"
